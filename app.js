@@ -414,6 +414,7 @@
         if (act === 'sayName') {
           speak(nameText(c), 'n:' + c.id);
           c.namePlayed = true;
+          c.factPlayed = false; // név újrajátszásakor az érdekesség gomb is újra aktív
           setCurrent(c);
           setCalled(c, true);
         } else {
