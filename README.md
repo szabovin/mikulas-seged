@@ -12,9 +12,9 @@ Telefonos web-app (PWA) céges Mikulás-rendezvényre. A segítő a telefonon ny
 
 | Gomb | Mit csinál |
 |---|---|
-| 🔊 **Név, kor** | Bemondja: „Anna, 6 éves”, és automatikusan kipipálja a gyereket |
+| 🔊 **Név, kor** | Bemondja: „Anna, 6 éves”, és automatikusan kipipálja a gyereket. A gomb elhalványul; a gyerek sora csak akkor, ha már a következő gyereket mondtad be |
 | 🔊 **Érdekesség** | Szó szerint felolvassa az érdekességet (ha nincs megadva, a gomb szürke és nem nyomható) |
-| ✓ pipa | Kézzel ki-be kapcsolható |
+| ✓ pipa | Kézzel ki-be kapcsolható. Kivételekor a gyerek minden gombja újra aktív lesz |
 | **⏹ Csend** (lent) vagy **hosszú nyomás** egy hang gombon | Azonnal elhallgat |
 
 - Új gomb megnyomásakor az előző hang azonnal megszakad; 600 ms-on belüli dupla koppintást figyelmen kívül hagy.

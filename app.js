@@ -3,6 +3,7 @@
 (() => {
   const LS_CHILDREN = 'mikulas.children.v1';
   const LS_SETTINGS = 'mikulas.settings.v1';
+  const LS_CURRENT = 'mikulas.current.v1'; // a legutóbb bemondott gyerek
   const DEFAULT_SETTINGS = {
     voiceURI: '', rate: 1, pitch: 1, volume: 1,
     nameTemplate: '{name}, {age} éves',
@@ -20,6 +21,7 @@
   let children = [];
   let settings = { ...DEFAULT_SETTINGS };
   const ui = { editMode: false, filter: 'all', search: '', expanded: new Set() };
+  let currentId = null; // amíg ő az aktuális gyerek, a sora nem halványodik el
 
   // ---------- Segédek ----------
   function uuid() {
@@ -61,6 +63,8 @@
       age: Number.isFinite(age) ? age : null, // a kor nem kötelező
       funFact: String((c && c.funFact) || '').trim(),
       called: !!(c && c.called),
+      namePlayed: !!(c && c.namePlayed),
+      factPlayed: !!(c && c.factPlayed),
       order: Number.isFinite(c && c.order) ? c.order : i,
     };
   }
@@ -72,6 +76,7 @@
     try {
       settings = { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}') };
     } catch (e) { settings = { ...DEFAULT_SETTINGS }; }
+    try { currentId = localStorage.getItem(LS_CURRENT) || null; } catch (e) { currentId = null; }
     normalizeOrder();
   }
   function saveChildren() {
@@ -234,7 +239,7 @@
   function visibleList() {
     const q = fold(ui.search).trim();
     return sorted().filter(c =>
-      (ui.filter === 'all' || !c.called) &&
+      (ui.filter === 'all' || !c.called || c.id === currentId) &&
       (!q || fold(c.name).includes(q) || fold(c.ttsName).includes(q)));
   }
   function rowHtml(c) {
@@ -250,7 +255,7 @@
         <button class="mini" data-act="edit" aria-label="Szerkesztés">✏️</button>
         <button class="mini del" data-act="del" aria-label="Törlés">🗑️</button>
       </div>` : '';
-    return `<li class="row${c.called ? ' called' : ''}" data-id="${esc(c.id)}">
+    return `<li class="row${faded(c) ? ' called' : ''}" data-id="${esc(c.id)}">
       <div class="row-top">
         <button class="check" data-act="toggle" aria-pressed="${c.called}" aria-label="Kihívva">✓</button>
         <div class="info">
@@ -259,8 +264,8 @@
         </div>
       </div>
       <div class="row-btns">
-        <button class="speak speak-name${speakingKey === kN ? ' speaking' : ''}" data-act="sayName" data-key="${esc(kN)}">🔊 ${c.age !== null ? 'Név, kor' : 'Név'}</button>
-        <button class="speak speak-fact${speakingKey === kF ? ' speaking' : ''}" data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Érdekesség</button>
+        <button class="speak speak-name${c.namePlayed ? ' played' : ''}${speakingKey === kN ? ' speaking' : ''}" data-act="sayName" data-key="${esc(kN)}">🔊 ${c.age !== null ? 'Név, kor' : 'Név'}</button>
+        <button class="speak speak-fact${c.factPlayed ? ' played' : ''}${speakingKey === kF ? ' speaking' : ''}" data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Érdekesség</button>
       </div>${edit}
     </li>`;
   }
@@ -275,14 +280,27 @@
     $('#noMatch').hidden = !(children.length > 0 && vis.length === 0);
     updateCounter();
   }
+  // A kihívott gyerek sora csak akkor halványul el, ha már másik gyereket mondtunk be.
+  function faded(c) { return c.called && c.id !== currentId; }
   function updateRow(c) {
+    if (!c) return;
     const li = document.querySelector(`.row[data-id="${CSS.escape(c.id)}"]`);
     if (!li) return;
-    li.classList.toggle('called', c.called);
+    li.classList.toggle('called', faded(c));
     li.querySelector('.check').setAttribute('aria-pressed', String(c.called));
+    li.querySelector('.speak-name').classList.toggle('played', c.namePlayed);
+    li.querySelector('.speak-fact').classList.toggle('played', c.factPlayed);
+  }
+  function setCurrent(c) {
+    const prev = currentId;
+    currentId = c ? c.id : null;
+    try { if (currentId) localStorage.setItem(LS_CURRENT, currentId); else localStorage.removeItem(LS_CURRENT); } catch (e) {}
+    if (prev && prev !== currentId) updateRow(byId(prev));
   }
   function setCalled(c, val) {
     c.called = val;
+    // Pipa kivételekor minden újra aktív lesz.
+    if (!val) { c.namePlayed = false; c.factPlayed = false; }
     saveChildren();
     // Szándékosan nem rajzoljuk újra: „Még nincs” szűrőnél se tűnjön el a sor,
     // amíg az érdekességet is be nem játszották. Szűrőváltáskor frissül.
@@ -393,8 +411,17 @@
       if (act === 'sayName' || act === 'sayFact') {
         if (longFired) { longFired = false; return; }
         if (!guardDouble(act + c.id)) return;
-        if (act === 'sayName') { speak(nameText(c), 'n:' + c.id); if (!c.called) setCalled(c, true); }
-        else speak(c.funFact, 'f:' + c.id);
+        if (act === 'sayName') {
+          speak(nameText(c), 'n:' + c.id);
+          c.namePlayed = true;
+          setCurrent(c);
+          setCalled(c, true);
+        } else {
+          speak(c.funFact, 'f:' + c.id);
+          c.factPlayed = true;
+          saveChildren();
+          updateRow(c);
+        }
       } else if (act === 'toggle') {
         if (!guardDouble('t' + c.id)) return;
         setCalled(c, !c.called);
@@ -715,7 +742,8 @@
     if (!n) { toast('Nincs pipa, amit törölni kellene.'); return; }
     const ok = await confirmBox({ title: 'Pipák törlése', message: `Biztosan törlöd mind a ${n} pipát?`, ok: 'Igen, törlöm', danger: true });
     if (!ok) return;
-    children.forEach(c => { c.called = false; });
+    children.forEach(c => { c.called = false; c.namePlayed = false; c.factPlayed = false; });
+    setCurrent(null);
     saveChildren(); render();
     toast('Minden gyerek visszaállítva');
   }
@@ -732,7 +760,7 @@
       ok: 'Végleg törlöm', danger: true,
     });
     if (!ok2) return;
-    children = []; settings = { ...DEFAULT_SETTINGS };
+    children = []; settings = { ...DEFAULT_SETTINGS }; setCurrent(null);
     try { localStorage.removeItem(LS_CHILDREN); localStorage.removeItem(LS_SETTINGS); } catch (e) {}
     ui.expanded.clear();
     render(); applyWakeLock(); updateVoiceUI();
