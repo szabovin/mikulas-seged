@@ -73,7 +73,7 @@ main { padding: 8px 10px; }
 .speak-name { background: var(--red); }
 .speak-fact { background: var(--gold-d); }
 .speak:active { filter: brightness(1.25); }
-.speak:disabled { background: var(--bg3); color: var(--muted); }
+.speak:disabled { background: var(--bg3); color: var(--muted); opacity: .35; filter: grayscale(1); cursor: not-allowed; }
 .speak.speaking { box-shadow: 0 0 0 3px #fff inset; animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { filter: brightness(1.3); } }
 .row-edit { display: flex; gap: 8px; margin-top: 10px; align-items: center; }

@@ -65,8 +65,8 @@
     <form method="dialog" id="formEdit">
       <h2 id="editTitle">Gyerek adatai</h2>
       <label>Név <input name="name" required maxlength="80" autocomplete="off"></label>
-      <label>Életkor <input name="age" required inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off"></label>
-      <label>Érdekesség (szó szerint ezt olvassa fel)
+      <label>Életkor (nem kötelező) <input name="age" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off"></label>
+      <label>Érdekesség (nem kötelező, szó szerint ezt olvassa fel)
         <textarea name="funFact" rows="3" maxlength="500"></textarea></label>
       <label>Kiejtés (nem kötelező)
         <input name="ttsName" maxlength="80" autocomplete="off" placeholder="ha a felolvasó rosszul mondja a nevet"></label>
@@ -118,7 +118,7 @@
       <div id="importStep1">
         <label class="btn primary filebtn">📁 Fájl kiválasztása
           <input type="file" id="fileCsv" accept=".csv,text/csv,text/plain,.txt,.tsv"></label>
-        <p class="hint">Oszlopok: <code>név</code>, <code>kor</code>, <code>érdekesség</code>, <code>kiejtés</code> (ez utóbbi nem kötelező). Elválasztó lehet pontosvessző, vessző vagy tabulátor.</p>
+        <p class="hint">Oszlopok: <code>név</code>, <code>kor</code>, <code>érdekesség</code>, <code>kiejtés</code> (csak a név kötelező). Elválasztó lehet pontosvessző, vessző vagy tabulátor.</p>
         <label>…vagy másold be ide (pl. Excelből):
           <textarea id="pasteCsv" rows="6" placeholder="név;kor;érdekesség&#10;Anna;6;Idén született kistestvére, Bence"></textarea></label>
         <button type="button" id="btnPreview" class="btn">👀 Előnézet</button>
@@ -155,7 +155,7 @@
       </div>
       <label>Név-sablon
         <input id="setTemplate" maxlength="120" autocomplete="off"></label>
-      <p class="hint"><code>{name}</code> helyére a név, <code>{age}</code> helyére a kor kerül.</p>
+      <p class="hint"><code>{name}</code> helyére a név, <code>{age}</code> helyére a kor kerül. Ha egy gyereknek nincs megadva kora, csak a nevét mondja.</p>
       <label class="check-label"><input type="checkbox" id="setWake"> Képernyő ébren tartása</label>
       <p class="hint" id="wakeInfo"></p>
       <p class="hint" id="storageInfo">Minden adat csak ezen a készüléken van tárolva.</p>

@@ -58,7 +58,7 @@
       id: (c && typeof c.id === 'string' && c.id) || uuid(),
       name: String((c && c.name) || '').trim(),
       ttsName: String((c && c.ttsName) || '').trim(),
-      age: Number.isFinite(age) ? age : 0,
+      age: Number.isFinite(age) ? age : null, // a kor nem kötelező
       funFact: String((c && c.funFact) || '').trim(),
       called: !!(c && c.called),
       order: Number.isFinite(c && c.order) ? c.order : i,
@@ -184,6 +184,7 @@
   function nameText(c) {
     const tpl = settings.nameTemplate || DEFAULT_SETTINGS.nameTemplate;
     const n = c.ttsName || c.name;
+    if (c.age === null || c.age === undefined || c.age === '') return n; // kor nélkül csak a név
     return tpl.replace(/\{name\}/g, n).replace(/\{age\}/g, String(c.age));
   }
 
@@ -253,12 +254,12 @@
       <div class="row-top">
         <button class="check" data-act="toggle" aria-pressed="${c.called}" aria-label="Kihívva">✓</button>
         <div class="info">
-          <div class="name">${esc(c.name)}<span class="age">${esc(c.age)} év</span></div>
+          <div class="name">${esc(c.name)}${c.age !== null ? `<span class="age">${esc(c.age)} év</span>` : ''}</div>
           ${fact}
         </div>
       </div>
       <div class="row-btns">
-        <button class="speak speak-name${speakingKey === kN ? ' speaking' : ''}" data-act="sayName" data-key="${esc(kN)}">🔊 Név, kor</button>
+        <button class="speak speak-name${speakingKey === kN ? ' speaking' : ''}" data-act="sayName" data-key="${esc(kN)}">🔊 ${c.age !== null ? 'Név, kor' : 'Név'}</button>
         <button class="speak speak-fact${speakingKey === kF ? ' speaking' : ''}" data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Érdekesség</button>
       </div>${edit}
     </li>`;
@@ -311,7 +312,7 @@
   function sortBy(kind) {
     const arr = sorted();
     if (kind === 'name') arr.sort((a, b) => collator.compare(a.name, b.name));
-    else if (kind === 'age') arr.sort((a, b) => a.age - b.age || collator.compare(a.name, b.name));
+    else if (kind === 'age') arr.sort((a, b) => (a.age === null) - (b.age === null) || (a.age || 0) - (b.age || 0) || collator.compare(a.name, b.name));
     else if (kind === 'called') arr.sort((a, b) => (a.called - b.called) || (a.order - b.order));
     arr.forEach((c, i) => { c.order = i; });
     saveChildren();
@@ -445,7 +446,7 @@
     const f = $('#formEdit');
     $('#editTitle').textContent = c ? 'Gyerek szerkesztése' : 'Új gyerek';
     f.name.value = c ? c.name : '';
-    f.age.value = c ? String(c.age) : '';
+    f.age.value = c && c.age !== null ? String(c.age) : '';
     f.funFact.value = c ? c.funFact : '';
     f.ttsName.value = c ? c.ttsName : '';
     $('#editErr').textContent = '';
@@ -455,9 +456,10 @@
   function readEditForm() {
     const f = $('#formEdit');
     const name = f.name.value.trim();
-    const age = parseAge(f.age.value);
+    const ageRaw = f.age.value.trim();
+    const age = ageRaw === '' ? null : parseAge(ageRaw);
     if (!name) return { err: 'Add meg a nevet.' };
-    if (age === null) return { err: 'A kor legyen szám (0–99).' };
+    if (ageRaw !== '' && age === null) return { err: 'A kor legyen szám (0–99), vagy hagyd üresen.' };
     return { name, age, funFact: f.funFact.value.trim(), ttsName: f.ttsName.value.trim() };
   }
   function bindEdit() {
@@ -587,10 +589,9 @@
         else if (key === 'called') o.called = parseBool(v);
         else if (!o[key]) o[key] = v.replace(/\s*\r?\n\s*/g, ' ');
       });
-      o.age = parseAge(o.ageRaw);
+      o.age = o.ageRaw === '' ? null : parseAge(o.ageRaw);
       if (!o.name) o.errors.push('Hiányzó név');
-      if (o.ageRaw === '') o.errors.push('Hiányzó kor');
-      else if (o.age === null) o.errors.push('A kor nem szám');
+      if (o.ageRaw !== '' && o.age === null) o.errors.push('A kor nem szám');
       return o;
     });
     return { items, headerFound };
@@ -680,7 +681,7 @@
   }
   function exportCsv() {
     const lines = ['name;age;funfact;ttsname;called'];
-    sorted().forEach(c => lines.push([c.name, c.age, c.funFact, c.ttsName, c.called ? 1 : 0].map(csvField).join(';')));
+    sorted().forEach(c => lines.push([c.name, c.age === null ? '' : c.age, c.funFact, c.ttsName, c.called ? 1 : 0].map(csvField).join(';')));
     download(`mikulas-lista-${today()}.csv`, '﻿' + lines.join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
   }
   function backupJson() {

@@ -13,7 +13,7 @@ Telefonos web-app (PWA) céges Mikulás-rendezvényre. A segítő a telefonon ny
 | Gomb | Mit csinál |
 |---|---|
 | 🔊 **Név, kor** | Bemondja: „Anna, 6 éves”, és automatikusan kipipálja a gyereket |
-| 🔊 **Érdekesség** | Szó szerint felolvassa az érdekességet |
+| 🔊 **Érdekesség** | Szó szerint felolvassa az érdekességet (ha nincs megadva, a gomb szürke és nem nyomható) |
 | ✓ pipa | Kézzel ki-be kapcsolható |
 | **⏹ Csend** (lent) vagy **hosszú nyomás** egy hang gombon | Azonnal elhallgat |
 
@@ -30,6 +30,7 @@ Anna;6;Idén született kistestvére, Bence;
 Máté;8;Jövőre megy iskolába;
 ```
 
+- Csak a név kötelező; a kor és az érdekesség elhagyható (kor nélkül csak a nevet mondja).
 - Oszlopnevek (kis/nagybetű, ékezet mindegy): `name`/`név`, `age`/`kor`/`életkor`, `funfact`/`fun fact`/`érdekesség`, `ttsname`/`kiejtés` (nem kötelező), `called`/`kihívva` (nem kötelező).
 - Elválasztó: pontosvessző, vessző vagy tabulátor, ezt magától felismeri. UTF-8 (BOM-mal vagy anélkül), a magyar Excel windows-1250 mentése és az UTF-16 „Unicode szöveg” is működik. Idézőjeles mezőkben lehet vessző, pontosvessző és sortörés is.
 - **Kiejtés** oszlop: ha a felolvasó rosszul mondja a nevet, ide írd fonetikusan (pl. `Dzsesszika`). A kijelzőn a rendes név marad.
