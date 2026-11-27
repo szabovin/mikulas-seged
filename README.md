@@ -20,7 +20,7 @@ Telefonos web-app (PWA) céges Mikulás-rendezvényre. A segítő a telefonon ny
 - Új gomb megnyomásakor az előző hang azonnal megszakad; 600 ms-on belüli dupla koppintást figyelmen kívül hagy.
 - „Még nincs” szűrő: csak a még ki nem hívott gyerekek. A most kipipált gyerek sora nem tűnik el azonnal (hogy az érdekességet is be lehessen játszani), csak a következő szűrésnél/keresésnél.
 - ✏️ **Szerkesztő mód**: hozzáadás, szerkesztés, törlés, áthúzás (☰ fogantyú), ▲▼ nyilak, rendezés névre / korra / kihívásra. Rendezvény közben kapcsold ki, így semmit nem lehet véletlenül törölni vagy elhúzni.
-- ☰ **Menü**: CSV import/export, JSON biztonsági mentés és visszatöltés, minta CSV, beállítások, „Mind visszaállítása” (pipák törlése), „Összes adat törlése” (kétlépcsős megerősítéssel, a rendezvény utáni adattisztításhoz).
+- ☰ **Menü**: CSV import, export **.xlsx**-be (Excel és Google Táblázatok is helyesen nyitja, ékezetekkel) és CSV-be (Excelhez), JSON biztonsági mentés és visszatöltés, minta CSV, beállítások, „Mind visszaállítása” (pipák törlése), „Összes adat törlése” (kétlépcsős megerősítéssel, a rendezvény utáni adattisztításhoz).
 
 ## CSV formátum
 
@@ -34,6 +34,7 @@ Máté;8;Jövőre megy iskolába;
 - Oszlopnevek (kis/nagybetű, ékezet mindegy): `name`/`név`, `age`/`kor`/`életkor`, `funfact`/`fun fact`/`érdekesség`, `ttsname`/`kiejtés` (nem kötelező), `called`/`kihívva` (nem kötelező).
 - Elválasztó: pontosvessző, vessző vagy tabulátor, ezt magától felismeri. UTF-8 (BOM-mal vagy anélkül), a magyar Excel windows-1250 mentése és az UTF-16 „Unicode szöveg” is működik. Idézőjeles mezőkben lehet vessző, pontosvessző és sortörés is.
 - **Kiejtés** oszlop: ha a felolvasó rosszul mondja a nevet, ide írd fonetikusan (pl. `Dzsesszika`). A kijelzőn a rendes név marad.
+- Ha a fájlt korábban rossz kódolással nyitotta meg és mentette vissza valami (pl. a Google Táblázatok mobilapp: „KovÃ¡cs”), az import ezt automatikusan visszajavítja.
 - Import előtt előnézet: a hibás sorok (hiányzó név, nem szám kor) pirosak és kimaradnak. Utána: **Hozzáfűzés** vagy **Lista cseréje**.
 - Betöltés módjai: fájlválasztó (pl. emailből letöltött csatolmány), szöveg beillesztése (Excelből vagy Google Táblázatból kimásolva), Androidon pedig **Megosztás → Mikulás Segéd** közvetlenül az email csatolmányából (ha az app telepítve van).
 
@@ -48,7 +49,7 @@ HTTPS kell (a PWA csak úgy működik). Build nincs, a fájlokat csak ki kell te
 
 **Netlify:** app.netlify.com → *Add new site → Deploy manually*, és húzd rá a mappát. Vagy kösd a GitHub-repóhoz, build parancs nélkül.
 
-Frissítés után a `sw.js` elején a `VERSION` értékét növeld meg (pl. `v2`), különben a telefon a régi, gyorsítótárazott változatot mutatja.
+A menü alján látszik a verzió és a kiadás ideje (a szerver szerinti utolsó módosítás). Frissítés után a `sw.js` elején a `VERSION` értékét növeld meg (pl. `v2`), különben a telefon a régi, gyorsítótárazott változatot mutatja.
 
 ## Telepítés a telefonra
 

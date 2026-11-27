@@ -635,7 +635,29 @@
     $('#fileCsv').value = '';
     $('#dlgImport').showModal();
   }
+  // Ha egy UTF-8 fájlt valami (pl. a Google Táblázatok mobilapp) Latin-1-ként nyitott meg és úgy
+  // mentett vissza, „KovÃ¡cs” lesz a „Kovács”-ból. Ezt visszafordítjuk, ha egyértelműen ilyen.
+  const CP1252_HI = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ';
+  function fixMojibake(text) {
+    return text.split('\n').map(fixMojibakeLine).join('\n');
+  }
+  function fixMojibakeLine(text) {
+    if (!/Ã[\u0080-\u00BF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]|Å[\u0080-\u00BF‘’“”]|ï»¿/.test(text)) return text;
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code < 0x80 || (code >= 0xA0 && code <= 0xFF)) bytes[i] = code;
+      else {
+        const j = CP1252_HI.indexOf(text[i]);
+        if (j < 0) return text; // nem ilyen hiba: hagyjuk
+        bytes[i] = 0x80 + j;
+      }
+    }
+    try { return stripBom(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    catch (e) { return text; }
+  }
   function showPreview(text, sourceName) {
+    text = stripBom(fixMojibake(stripBom(String(text || ''))));
     $('#importErr').textContent = '';
     const { rows, delim } = parseCSV(text);
     const { items, headerFound } = interpretRows(rows);
@@ -707,6 +729,112 @@
     const s = String(v == null ? '' : v);
     return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
+  // ---------- XLSX export (kézzel, könyvtár nélkül: tömörítetlen ZIP + XML) ----------
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(buf) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(files) { // files: [{ name, data: string }]
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    const DOS_TIME = 0, DOS_DATE = (2020 - 1980) << 9 | 1 << 5 | 1;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(8, 0, true); lh.setUint16(10, DOS_TIME, true); lh.setUint16(12, DOS_DATE, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(10, 0, true); ch.setUint16(12, DOS_TIME, true); ch.setUint16(14, DOS_DATE, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((n, a) => n + a.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function xmlEsc(s) {
+    return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+      .replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  }
+  function exportXlsx() {
+    const header = ['name', 'age', 'funfact', 'ttsname', 'called'];
+    const rows = [header, ...sorted().map(c => [c.name, c.age, c.funFact, c.ttsName, c.called ? 1 : 0])];
+    const col = i => String.fromCharCode(65 + i);
+    const sheetRows = rows.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
+      const ref = col(ci) + (ri + 1);
+      if (v === null || v === '') return '';
+      if (typeof v === 'number') return `<c r="${ref}"><v>${v}</v></c>`;
+      return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+    }).join('') + '</row>').join('');
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const blob = zipStore([
+      { name: '[Content_Types].xml', data: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '</Types>' },
+      { name: '_rels/.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '</Relationships>' },
+      { name: 'xl/workbook.xml', data: X + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="Gyerekek" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '</Relationships>' },
+      { name: 'xl/worksheets/sheet1.xml', data: X + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<cols><col min="1" max="1" width="28" customWidth="1"/><col min="2" max="2" width="6" customWidth="1"/>' +
+        '<col min="3" max="3" width="60" customWidth="1"/><col min="4" max="4" width="20" customWidth="1"/><col min="5" max="5" width="8" customWidth="1"/></cols>' +
+        `<sheetData>${sheetRows}</sheetData></worksheet>` },
+    ]);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `mikulas-lista-${today()}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // ---------- Verziójelzés: a gyorsítótárban lévő app.js „Last-Modified” fejléce = telepítés ideje ----------
+  async function showVersion() {
+    const el = $('#versionInfo');
+    if (!el) return;
+    let ver = '', when = null;
+    try {
+      const keys = await caches.keys();
+      const k = keys.find(x => x.startsWith('mikulas-app-'));
+      if (k) {
+        ver = k.replace('mikulas-app-', '');
+        const res = await (await caches.open(k)).match('app.js');
+        const lm = res && res.headers.get('last-modified');
+        if (lm) when = new Date(lm);
+      }
+    } catch (e) {}
+    if (!when) {
+      try {
+        const r = await fetch('app.js', { method: 'HEAD', cache: 'no-store' });
+        const lm = r.headers.get('last-modified');
+        if (lm) when = new Date(lm);
+      } catch (e) {}
+    }
+    const fmt = when && !isNaN(when) ? when.toLocaleString('hu-HU', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'ismeretlen';
+    el.textContent = `Verzió: ${ver || '–'} · kiadva: ${fmt}`;
+  }
+
   function exportCsv() {
     const lines = ['name;age;funfact;ttsname;called'];
     sorted().forEach(c => lines.push([c.name, c.age === null ? '' : c.age, c.funFact, c.ttsName, c.called ? 1 : 0].map(csvField).join(';')));
@@ -852,11 +980,12 @@
       render();
     }));
     document.querySelectorAll('#editBar [data-sort]').forEach(b => b.addEventListener('click', () => sortBy(b.dataset.sort)));
-    $('#btnMenu').addEventListener('click', () => { $('#dlgMenu').returnValue = ''; $('#dlgMenu').showModal(); });
+    $('#btnMenu').addEventListener('click', () => { $('#dlgMenu').returnValue = ''; showVersion(); $('#dlgMenu').showModal(); });
     $('#dlgMenu').addEventListener('close', () => {
       const v = $('#dlgMenu').returnValue;
       if (v === 'import') openImport();
       else if (v === 'exportCsv') { if (!children.length) toast('A lista üres.'); else exportCsv(); }
+      else if (v === 'exportXlsx') { if (!children.length) toast('A lista üres.'); else exportXlsx(); }
       else if (v === 'backup') backupJson();
       else if (v === 'restore') $('#fileJson').click();
       else if (v === 'sample') download('pelda.csv', SAMPLE_CSV, 'text/csv;charset=utf-8');
@@ -912,6 +1041,6 @@
     checkShared();
   }
   // Tesztekhez
-  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes };
+  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes, fixMojibake };
   init();
 })();
