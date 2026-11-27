@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mikulás Segéd">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <title>Mikulás Segéd</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="top">
+    <div class="bar">
+      <h1>🎅 <span>Mikulás Segéd</span></h1>
+      <div id="counter" class="counter" aria-live="polite">0 / 0 kihívva</div>
+      <button id="btnEdit" class="icon-btn" aria-pressed="false" title="Szerkesztő mód">✏️</button>
+      <button id="btnMenu" class="icon-btn" title="Menü">☰</button>
+    </div>
+    <div class="bar2">
+      <input id="search" type="search" placeholder="Keresés névre…" autocomplete="off" enterkeyhint="search">
+      <div class="seg" role="group" aria-label="Szűrő">
+        <button data-filter="all" class="on">Összes</button>
+        <button data-filter="open">Még nincs</button>
+      </div>
+    </div>
+    <div id="editBar" class="edit-bar" hidden>
+      <strong>SZERKESZTŐ MÓD</strong>
+      <span class="sort">Rendezés:
+        <button data-sort="name">Név</button>
+        <button data-sort="age">Kor</button>
+        <button data-sort="called">Kihívás</button>
+      </span>
+    </div>
+    <div id="banners"></div>
+  </header>
+
+  <main>
+    <ul id="list"></ul>
+    <div id="empty" class="empty" hidden>
+      <p class="big">Még nincs gyerek a listán.</p>
+      <p>Tölts be egy CSV-t, vagy kapcsold be a szerkesztő módot, és add hozzá őket egyenként.</p>
+      <button id="emptyImport" class="btn primary">📥 CSV betöltése</button>
+      <button id="emptyAdd" class="btn">➕ Gyerek hozzáadása</button>
+    </div>
+    <p id="noMatch" class="empty" hidden>Nincs találat.</p>
+  </main>
+
+  <footer id="bottom">
+    <button id="btnAdd" class="btn add" hidden>➕ Hozzáadás</button>
+    <button id="btnStop" class="btn stop">⏹ Csend</button>
+  </footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Szerkesztés -->
+  <dialog id="dlgEdit">
+    <form method="dialog" id="formEdit">
+      <h2 id="editTitle">Gyerek adatai</h2>
+      <label>Név <input name="name" required maxlength="80" autocomplete="off"></label>
+      <label>Életkor <input name="age" required inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off"></label>
+      <label>Érdekesség (szó szerint ezt olvassa fel)
+        <textarea name="funFact" rows="3" maxlength="500"></textarea></label>
+      <label>Kiejtés (nem kötelező)
+        <input name="ttsName" maxlength="80" autocomplete="off" placeholder="ha a felolvasó rosszul mondja a nevet"></label>
+      <button type="button" id="editTest" class="btn">🔊 Próba</button>
+      <p class="err" id="editErr"></p>
+      <div class="actions">
+        <button value="cancel" formnovalidate class="btn">Mégse</button>
+        <button value="ok" id="editSave" class="btn primary">Mentés</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Megerősítés -->
+  <dialog id="dlgConfirm">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmMsg"></p>
+      <div class="actions">
+        <button value="cancel" class="btn" id="confirmCancel">Mégse</button>
+        <button value="ok" class="btn primary" id="confirmOk">Igen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Menü -->
+  <dialog id="dlgMenu">
+    <form method="dialog">
+      <h2>Menü</h2>
+      <div class="menu">
+        <button value="import" class="btn">📥 CSV importálás</button>
+        <button value="exportCsv" class="btn">📤 CSV exportálás</button>
+        <button value="backup" class="btn">💾 Biztonsági mentés (JSON)</button>
+        <button value="restore" class="btn">♻️ Visszatöltés mentésből (JSON)</button>
+        <button value="sample" class="btn">📄 Minta CSV letöltése</button>
+        <button value="settings" class="btn">⚙️ Beállítások (hang, képernyő)</button>
+        <hr>
+        <button value="resetCalled" class="btn warn">↩️ Mind visszaállítása (nincs kihívva)</button>
+        <button value="wipe" class="btn danger">🗑️ Összes adat törlése</button>
+      </div>
+      <div class="actions"><button value="close" class="btn">Bezárás</button></div>
+    </form>
+  </dialog>
+  <input type="file" id="fileJson" accept=".json,application/json" hidden>
+
+  <!-- Import -->
+  <dialog id="dlgImport" class="wide">
+    <form method="dialog" id="formImport">
+      <h2>CSV importálás</h2>
+      <div id="importStep1">
+        <label class="btn primary filebtn">📁 Fájl kiválasztása
+          <input type="file" id="fileCsv" accept=".csv,text/csv,text/plain,.txt,.tsv"></label>
+        <p class="hint">Oszlopok: <code>név</code>, <code>kor</code>, <code>érdekesség</code>, <code>kiejtés</code> (ez utóbbi nem kötelező). Elválasztó lehet pontosvessző, vessző vagy tabulátor.</p>
+        <label>…vagy másold be ide (pl. Excelből):
+          <textarea id="pasteCsv" rows="6" placeholder="név;kor;érdekesség&#10;Anna;6;Idén született kistestvére, Bence"></textarea></label>
+        <button type="button" id="btnPreview" class="btn">👀 Előnézet</button>
+      </div>
+      <div id="importStep2" hidden>
+        <p id="importSummary"></p>
+        <div class="table-wrap"><table id="previewTable"></table></div>
+        <div class="actions col">
+          <button type="button" id="btnAppend" class="btn primary">➕ Hozzáfűzés a listához</button>
+          <button type="button" id="btnReplace" class="btn warn">🔁 Lista cseréje</button>
+          <button type="button" id="btnBack" class="btn">← Vissza</button>
+        </div>
+      </div>
+      <p class="err" id="importErr"></p>
+      <div class="actions"><button value="close" class="btn">Bezárás</button></div>
+    </form>
+  </dialog>
+
+  <!-- Beállítások -->
+  <dialog id="dlgSettings">
+    <form method="dialog">
+      <h2>Beállítások</h2>
+      <label>Hang <select id="setVoice"></select></label>
+      <p class="hint" id="voiceInfo"></p>
+      <label>Sebesség: <output id="outRate"></output>
+        <input type="range" id="setRate" min="0.5" max="1.6" step="0.05"></label>
+      <label>Hangmagasság: <output id="outPitch"></output>
+        <input type="range" id="setPitch" min="0.5" max="1.6" step="0.05"></label>
+      <label>Hangerő: <output id="outVolume"></output>
+        <input type="range" id="setVolume" min="0.1" max="1" step="0.05"></label>
+      <div class="row2">
+        <button type="button" id="btnTest" class="btn primary">🔊 Teszt</button>
+        <button type="button" id="btnTestName" class="btn">🔊 Minta név</button>
+      </div>
+      <label>Név-sablon
+        <input id="setTemplate" maxlength="120" autocomplete="off"></label>
+      <p class="hint"><code>{name}</code> helyére a név, <code>{age}</code> helyére a kor kerül.</p>
+      <label class="check-label"><input type="checkbox" id="setWake"> Képernyő ébren tartása</label>
+      <p class="hint" id="wakeInfo"></p>
+      <p class="hint" id="storageInfo">Minden adat csak ezen a készüléken van tárolva.</p>
+      <div class="actions"><button value="close" class="btn primary">Kész</button></div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
