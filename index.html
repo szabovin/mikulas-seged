@@ -20,17 +20,17 @@
 <body>
   <header id="top">
     <div class="bar">
-      <h1>🎅 <span>Mikulás Segéd</span></h1>
-      <div id="counter" class="counter" aria-live="polite">0 / 0 kihívva</div>
-      <button id="btnEdit" class="icon-btn" aria-pressed="false" title="Szerkesztő mód">✏️</button>
-      <button id="btnMenu" class="icon-btn" title="Menü">☰</button>
-    </div>
-    <div class="bar2">
-      <input id="search" type="search" placeholder="Keresés névre…" autocomplete="off" enterkeyhint="search">
+      <div id="counter" class="counter" aria-live="polite"><b>0 / 0</b><small>kihívva</small></div>
       <div class="seg" role="group" aria-label="Szűrő">
         <button data-filter="all" class="on">Összes</button>
         <button data-filter="open">Még nincs</button>
       </div>
+      <button id="btnEdit" class="icon-btn" aria-pressed="false" title="Szerkesztő mód">✏️</button>
+      <button id="btnMenu" class="icon-btn" title="Menü">☰</button>
+    </div>
+    <div id="searchBar" class="bar2" hidden>
+      <input id="search" type="search" placeholder="Keresés névre…" autocomplete="off" enterkeyhint="search">
+      <button id="searchClose" class="icon-btn" title="Keresés bezárása">✕</button>
     </div>
     <div id="editBar" class="edit-bar" hidden>
       <strong>SZERKESZTŐ MÓD</strong>
@@ -56,8 +56,11 @@
 
   <footer id="bottom">
     <button id="btnAdd" class="btn add" hidden>➕ Hozzáadás</button>
-    <button id="btnStop" class="btn stop">⏹ Csend</button>
   </footer>
+  <div class="fabs">
+    <button id="btnSearch" class="fab search" title="Keresés" aria-label="Keresés">🔍</button>
+    <button id="btnStop" class="fab stop" title="Csend" aria-label="Csend">🔇<span id="qBadge" class="badge" hidden></span></button>
+  </div>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <!-- Szerkesztés -->

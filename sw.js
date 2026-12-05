@@ -1,5 +1,5 @@
 /* Mikulás Segéd service worker: offline gyorsítótár + megosztási cél (share_target). */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = 'mikulas-app-' + VERSION;
 const SHARE_CACHE = 'mikulas-share';
 const ASSETS = [

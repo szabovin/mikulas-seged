@@ -141,7 +141,10 @@
       if (b) { b.classList.add('queued'); b.setAttribute('data-pos', String(i + 1)); }
     });
     $('#btnStop').classList.toggle('active', isBusy());
-    $('#btnStop').textContent = queue.length ? `⏹ Csend (+${queue.length} vár)` : '⏹ Csend';
+    const badge = $('#qBadge');
+    badge.hidden = !queue.length;
+    badge.textContent = queue.length ? '+' + queue.length : '';
+    $('#btnStop').setAttribute('aria-label', queue.length ? `Csend (${queue.length} vár)` : 'Csend');
   }
   function enqueue(text, key) {
     if (!synth) { toast('Ez a böngésző nem tud felolvasni.', true, 5000); return false; }
@@ -268,6 +271,7 @@
   }
 
   // ---------- Figyelmeztető sávok ----------
+  const dismissedBanners = new Set();
   function updateBanners() {
     const b = [];
     if (!synth) {
@@ -282,7 +286,8 @@
     } else if (settings.keepScreenOn && wakeState === 'error') {
       b.push(['info', 'Nem sikerült ébren tartani a képernyőt. Koppints bárhová, vagy állítsd hosszabbra a képernyőzárat.']);
     }
-    const html = b.map(([cls, t]) => `<div class="banner ${cls}">${esc(t)}</div>`).join('');
+    const html = b.filter(([, t]) => !dismissedBanners.has(t)).map(([cls, t]) =>
+      `<div class="banner ${cls}"><span>${esc(t)}</span><button class="banner-x" data-text="${esc(t)}" aria-label="Bezárás">✕</button></div>`).join('');
     const box = $('#banners');
     if (box.innerHTML !== html) box.innerHTML = html;
   }
@@ -299,9 +304,10 @@
     const cls = (k, played) => (played ? ' played' : '') + (playing && playing.key === k ? ' speaking' : '');
     const pos = k => { const i = queue.findIndex(q => q.key === k); return i < 0 ? '' : ` data-pos="${i + 1}"`; };
     const qcls = k => queue.some(q => q.key === k) ? ' queued' : '';
+    // Ha nincs érdekesség, a sor sincs: annyival alacsonyabb a kártya.
     const fact = c.funFact
       ? `<div class="fact${ui.expanded.has(c.id) ? ' open' : ''}" data-act="expand">${esc(c.funFact)}</div>`
-      : `<div class="fact none">(nincs érdekesség)</div>`;
+      : '';
     const edit = ui.editMode ? `
       <div class="row-edit">
         <span class="handle" aria-label="Áthúzás">☰</span>
@@ -311,14 +317,12 @@
         <button class="mini del" data-act="del" aria-label="Törlés">🗑️</button>
       </div>` : '';
     return `<li class="row${faded(c) ? ' called' : ''}" data-id="${esc(c.id)}">
-      <div class="row-top">
-        <button class="check" data-act="toggle" aria-pressed="${c.called}" aria-label="Kihívva">✓</button>
-        <div class="info">
-          <div class="name">${esc(c.name)}${hasAge(c) ? `<span class="age">${esc(ageLabel(c))}</span>` : ''}</div>
-          ${fact}
-        </div>
+      <div class="info">
+        <div class="name">${esc(c.name)}${hasAge(c) ? `<span class="age">${esc(ageLabel(c))}</span>` : ''}</div>
+        ${fact}
       </div>
       <div class="row-btns">
+        <button class="check" data-act="toggle" aria-pressed="${c.called}" aria-label="Kihívva">✓</button>
         <button class="speak speak-name${cls(kN, c.namePlayed)}${qcls(kN)}"${pos(kN)} data-act="sayName" data-key="${esc(kN)}">🔊 Név</button>
         <button class="speak speak-age${cls(kA, c.agePlayed)}${qcls(kA)}"${pos(kA)} data-act="sayAge" data-key="${esc(kA)}"${hasAge(c) ? '' : ' disabled'}>🔊 Kor</button>
         <button class="speak speak-fact${cls(kF, c.factPlayed)}${qcls(kF)}"${pos(kF)} data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Infó</button>
@@ -327,7 +331,7 @@
   }
   function updateCounter() {
     const n = children.length, k = children.filter(c => c.called).length;
-    $('#counter').textContent = `${k} / ${n} kihívva`;
+    $('#counter b').textContent = `${k} / ${n}`;
   }
   function render() {
     const vis = visibleList();
@@ -667,7 +671,7 @@
   const HEADER_MAP = {
     name: 'name', nev: 'name', gyerek: 'name', gyereknev: 'name', keresztnev: 'name',
     age: 'age', kor: 'age', eletkor: 'age', ev: 'age', eves: 'age',
-    funfact: 'funFact', fact: 'funFact', erdekesseg: 'funFact', erdekessegek: 'funFact', megjegyzes: 'funFact',
+    funfact: 'funFact', fact: 'funFact', info: 'funFact', infok: 'funFact', informacio: 'funFact', erdekesseg: 'funFact', erdekessegek: 'funFact', megjegyzes: 'funFact',
     ttsname: 'ttsName', kiejtes: 'ttsName', tts: 'ttsName', fonetikus: 'ttsName',
     called: 'called', kihivva: 'called', kihivtam: 'called',
   };
@@ -1041,10 +1045,30 @@
   function bindMain() {
     $('#btnEdit').addEventListener('click', () => setEditMode(!ui.editMode));
     $('#btnStop').addEventListener('click', stopSpeech);
+    $('#banners').addEventListener('click', (e) => {
+      const x = e.target.closest('.banner-x');
+      if (x) { dismissedBanners.add(x.dataset.text); updateBanners(); }
+    });
     $('#btnAdd').addEventListener('click', () => openEdit(null));
     $('#emptyImport').addEventListener('click', openImport);
     $('#emptyAdd').addEventListener('click', () => { if (!ui.editMode) setEditMode(true); openEdit(null); });
-    $('#search').addEventListener('input', (e) => { ui.search = e.target.value; render(); });
+    $('#search').addEventListener('input', (e) => {
+      ui.search = e.target.value;
+      $('#btnSearch').classList.toggle('on', !!ui.search.trim());
+      render();
+    });
+    const closeSearch = () => {
+      $('#search').value = ''; ui.search = '';
+      $('#searchBar').hidden = true;
+      $('#btnSearch').classList.remove('on');
+      render();
+    };
+    $('#btnSearch').addEventListener('click', () => {
+      if ($('#searchBar').hidden) { $('#searchBar').hidden = false; $('#search').focus(); window.scrollTo(0, 0); }
+      else closeSearch();
+    });
+    $('#searchClose').addEventListener('click', closeSearch);
+    $('#search').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') closeSearch(); });
     document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
       ui.filter = b.dataset.filter;
       document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b));
