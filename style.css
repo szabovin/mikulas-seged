@@ -68,10 +68,14 @@ main { padding: 8px 10px; }
 .fact { margin-top: 4px; color: var(--muted); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .fact.open { white-space: normal; color: var(--text); }
 .fact.none { font-style: italic; opacity: .6; }
-.row-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.row-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 10px; }
 .speak { min-height: 60px; border-radius: 14px; border: 0; font-size: 18px; font-weight: 800; color: #fff; padding: 6px; }
 .speak-name { background: var(--red); }
+.speak-age { background: #2d6fb8; }
 .speak-fact { background: var(--gold-d); }
+.speak { position: relative; }
+.row-btns .speak.queued { opacity: 1; outline: 3px dashed #fff; outline-offset: -5px; }
+.speak.queued::after { content: attr(data-pos); position: absolute; top: -8px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #fff; color: #000; font-size: 14px; line-height: 24px; font-weight: 800; }
 .speak:active { filter: brightness(1.25); }
 .speak:disabled { background: var(--bg3); color: var(--muted); opacity: .35; filter: grayscale(1); cursor: not-allowed; }
 .speak.played { opacity: .4; }

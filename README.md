@@ -12,12 +12,14 @@ Telefonos web-app (PWA) céges Mikulás-rendezvényre. A segítő a telefonon ny
 
 | Gomb | Mit csinál |
 |---|---|
-| 🔊 **Név, kor** | Bemondja: „Anna, 6 éves”, és automatikusan kipipálja a gyereket. A gomb elhalványul; a gyerek sora csak akkor, ha már a következő gyereket mondtad be |
-| 🔊 **Érdekesség** | Szó szerint felolvassa az érdekességet (ha nincs megadva, a gomb szürke és nem nyomható) |
+| 🔊 **Név** | Bemondja a nevet (vagy a kiejtési alakot), és kipipálja a gyereket. Újrajátszáskor a Kor és az Infó gomb is újra aktív lesz |
+| 🔊 **Kor** | Ha a kor szám: „6 éves”. Ha szöveg (pl. „másfél éves”, „ovis”): szó szerint azt mondja. Ha nincs megadva, szürke |
+| 🔊 **Infó** | Szó szerint felolvassa az érdekességet. Ha nincs megadva, szürke |
 | ✓ pipa | Kézzel ki-be kapcsolható. Kivételekor a gyerek minden gombja újra aktív lesz |
-| **⏹ Csend** (lent) vagy **hosszú nyomás** egy hang gombon | Azonnal elhallgat |
+| **⏹ Csend** (lent) vagy **hosszú nyomás** egy hang gombon | Azonnal elhallgat, és a várakozó sort is kiüríti |
 
-- Új gomb megnyomásakor az előző hang azonnal megszakad; 600 ms-on belüli dupla koppintást figyelmen kívül hagy.
+- **Sorban állás:** ha több gombot nyomsz meg, a hangok sorban, egymás után szólnak (pl. Név → Kor → Infó gyorsan egymás után). A várakozó gombokon szaggatott keret és sorszám látszik, a Csend gombon pedig, hogy hány vár. Egy már várakozó gomb újbóli megnyomása nem kerül be még egyszer; 600 ms-on belüli dupla koppintást figyelmen kívül hagy.
+- A lejátszott gombok elhalványulnak (de nyomhatók maradnak). A kipipált gyerek sora csak akkor halványul el, ha már a következő gyerek nevét játszottad be.
 - „Még nincs” szűrő: csak a még ki nem hívott gyerekek. A most kipipált gyerek sora nem tűnik el azonnal (hogy az érdekességet is be lehessen játszani), csak a következő szűrésnél/keresésnél.
 - ✏️ **Szerkesztő mód**: hozzáadás, szerkesztés, törlés, áthúzás (☰ fogantyú), ▲▼ nyilak, rendezés névre / korra / kihívásra. Rendezvény közben kapcsold ki, így semmit nem lehet véletlenül törölni vagy elhúzni.
 - ☰ **Menü**: CSV import, export **.xlsx**-be (Excel és Google Táblázatok is helyesen nyitja, ékezetekkel) és CSV-be (Excelhez), JSON biztonsági mentés és visszatöltés, minta CSV, beállítások, „Mind visszaállítása” (pipák törlése), „Összes adat törlése” (kétlépcsős megerősítéssel, a rendezvény utáni adattisztításhoz).
@@ -30,7 +32,7 @@ Anna;6;Idén született kistestvére, Bence;
 Máté;8;Jövőre megy iskolába;
 ```
 
-- Csak a név kötelező; a kor és az érdekesség elhagyható (kor nélkül csak a nevet mondja).
+- Csak a név kötelező; a kor és az érdekesség elhagyható. A kor lehet szám (`6` → „6 éves”) vagy szöveg (`másfél éves` → szó szerint).
 - Oszlopnevek (kis/nagybetű, ékezet mindegy): `name`/`név`, `age`/`kor`/`életkor`, `funfact`/`fun fact`/`érdekesség`, `ttsname`/`kiejtés` (nem kötelező), `called`/`kihívva` (nem kötelező).
 - Elválasztó: pontosvessző, vessző vagy tabulátor, ezt magától felismeri. UTF-8 (BOM-mal vagy anélkül), a magyar Excel windows-1250 mentése és az UTF-16 „Unicode szöveg” is működik. Idézőjeles mezőkben lehet vessző, pontosvessző és sortörés is.
 - **Kiejtés** oszlop: ha a felolvasó rosszul mondja a nevet, ide írd fonetikusan (pl. `Dzsesszika`). A kijelzőn a rendes név marad.

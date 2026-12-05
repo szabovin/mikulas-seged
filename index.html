@@ -65,8 +65,8 @@
     <form method="dialog" id="formEdit">
       <h2 id="editTitle">Gyerek adatai</h2>
       <label>Név <input name="name" required maxlength="80" autocomplete="off"></label>
-      <label>Életkor (nem kötelező) <input name="age" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" autocomplete="off"></label>
-      <label>Érdekesség (nem kötelező, szó szerint ezt olvassa fel)
+      <label>Életkor (nem kötelező; szám vagy szöveg, pl. „6” vagy „másfél éves”) <input name="age" maxlength="60" autocomplete="off"></label>
+      <label>Infó / érdekesség (nem kötelező, szó szerint ezt olvassa fel)
         <textarea name="funFact" rows="3" maxlength="500"></textarea></label>
       <label>Kiejtés (nem kötelező)
         <input name="ttsName" maxlength="80" autocomplete="off" placeholder="ha a felolvasó rosszul mondja a nevet"></label>
@@ -153,11 +153,11 @@
         <input type="range" id="setVolume" min="0.1" max="1" step="0.05"></label>
       <div class="row2">
         <button type="button" id="btnTest" class="btn primary">🔊 Teszt</button>
-        <button type="button" id="btnTestName" class="btn">🔊 Minta név</button>
+        <button type="button" id="btnTestName" class="btn">🔊 Minta: név + kor</button>
       </div>
-      <label>Név-sablon
+      <label>Kor-sablon (ha a kor szám)
         <input id="setTemplate" maxlength="120" autocomplete="off"></label>
-      <p class="hint"><code>{name}</code> helyére a név, <code>{age}</code> helyére a kor kerül. Ha egy gyereknek nincs megadva kora, csak a nevét mondja.</p>
+      <p class="hint"><code>{age}</code> helyére a szám kerül (pl. „6 éves”). Ha a kor szöveg (pl. „másfél éves”), azt szó szerint mondja.</p>
       <label class="check-label"><input type="checkbox" id="setWake"> Képernyő ébren tartása</label>
       <p class="hint" id="wakeInfo"></p>
       <p class="hint" id="storageInfo">Minden adat csak ezen a készüléken van tárolva.</p>

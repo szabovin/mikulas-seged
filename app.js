@@ -6,7 +6,7 @@
   const LS_CURRENT = 'mikulas.current.v1'; // a legutóbb bemondott gyerek
   const DEFAULT_SETTINGS = {
     voiceURI: '', rate: 1, pitch: 1, volume: 1,
-    nameTemplate: '{name}, {age} éves',
+    ageTemplate: '{age} éves', // számmal megadott kornál; szöveges kort szó szerint mond
     keepScreenOn: true,
   };
   const DOUBLE_TAP_MS = 600;
@@ -55,15 +55,16 @@
 
   // ---------- Tárolás ----------
   function sanitizeChild(c, i) {
-    const age = parseInt(c && c.age, 10);
+    const age = parseAge(c && c.age);
     return {
       id: (c && typeof c.id === 'string' && c.id) || uuid(),
       name: String((c && c.name) || '').trim(),
       ttsName: String((c && c.ttsName) || '').trim(),
-      age: Number.isFinite(age) ? age : null, // a kor nem kötelező
+      age, // szám, szöveg vagy null (nem kötelező)
       funFact: String((c && c.funFact) || '').trim(),
       called: !!(c && c.called),
       namePlayed: !!(c && c.namePlayed),
+      agePlayed: !!(c && c.agePlayed),
       factPlayed: !!(c && c.factPlayed),
       order: Number.isFinite(c && c.order) ? c.order : i,
     };
@@ -91,12 +92,14 @@
   function normalizeOrder() { sorted().forEach((c, i) => { c.order = i; }); }
   function byId(id) { return children.find(c => c.id === id); }
 
-  // ---------- Felolvasás (TTS) ----------
+  // ---------- Felolvasás (TTS) – sorban állással ----------
+  // Minden gombnyomás a sor végére kerül; a hangok egymás után szólnak, nem vágják el egymást.
+  // A ⏹ Csend gomb (vagy hosszú nyomás) a sort is kiüríti.
   const synth = window.speechSynthesis || null;
   let voices = [];
-  let currentUtt = null;   // referencia tartása: Chrome-ban e nélkül elveszhet az onend
-  let speakingKey = null;
   let voicesChecked = false;
+  const queue = [];        // várakozó elemek: { text, key }
+  let playing = null;      // az éppen szóló elem: { text, key, u, started, timers: [] }
 
   function loadVoices() {
     if (!synth) return;
@@ -122,63 +125,106 @@
     u.volume = +settings.volume;
     return u;
   }
-  function setSpeaking(key) {
-    speakingKey = key;
-    document.querySelectorAll('.speak.speaking').forEach(b => b.classList.remove('speaking'));
-    if (key) {
-      const b = document.querySelector(`.speak[data-key="${CSS.escape(key)}"]`);
+  function isBusy() { return !!playing || queue.length > 0; }
+  function queuedKeys() { return [playing && playing.key, ...queue.map(q => q.key)].filter(Boolean); }
+  // Gombok állapota: szól / sorban áll (sorszámmal)
+  function updateQueueUI() {
+    document.querySelectorAll('.speak.speaking, .speak.queued').forEach(b => {
+      b.classList.remove('speaking', 'queued'); b.removeAttribute('data-pos');
+    });
+    if (playing) {
+      const b = document.querySelector(`.speak[data-key="${CSS.escape(playing.key)}"]`);
       if (b) b.classList.add('speaking');
     }
-    $('#btnStop').classList.toggle('active', !!key);
+    queue.forEach((q, i) => {
+      const b = document.querySelector(`.speak[data-key="${CSS.escape(q.key)}"]`);
+      if (b) { b.classList.add('queued'); b.setAttribute('data-pos', String(i + 1)); }
+    });
+    $('#btnStop').classList.toggle('active', isBusy());
+    $('#btnStop').textContent = queue.length ? `⏹ Csend (+${queue.length} vár)` : '⏹ Csend';
   }
-  function speak(text, key = 'test') {
-    if (!synth) { toast('Ez a böngésző nem tud felolvasni.', true, 5000); return; }
+  function enqueue(text, key) {
+    if (!synth) { toast('Ez a böngésző nem tud felolvasni.', true, 5000); return false; }
     text = String(text || '').trim();
-    if (!text) { toast('Nincs mit felolvasni.'); return; }
+    if (!text) { toast('Nincs mit felolvasni.'); return false; }
+    if (queuedKeys().includes(key)) return false; // ugyanaz már szól vagy vár
     if (voices.length && !huVoices().length && !settings.voiceURI) {
       toast('Nincs magyar hang telepítve, idegen kiejtéssel szól!', true, 5000);
     }
-    const u = makeUtt(text);
-    let started = false;
-    u.onstart = () => { started = true; if (currentUtt === u) setSpeaking(key); };
-    u.onend = () => { if (currentUtt === u) { currentUtt = null; setSpeaking(null); } };
+    queue.push({ text, key });
+    updateQueueUI();
+    playNext();
+    return true;
+  }
+  function finish(item) {
+    if (playing !== item) return;
+    item.timers.forEach(clearTimeout);
+    clearInterval(item.poll);
+    playing = null;
+    updateQueueUI();
+    // Androidon a közvetlenül egymás utáni speak() néha elnyelődik, ezért egy hajszálnyi szünet.
+    setTimeout(playNext, 30);
+  }
+  function startUtt(item) {
+    const u = makeUtt(item.text);
+    item.u = u;
+    // Csak az aktuális utterance eseményei számítanak (egy újrapróbálás után a régié már nem).
+    u.onstart = () => { if (item.u === u) item.started = true; };
+    u.onend = () => { if (item.u === u) finish(item); };
     u.onerror = (e) => {
-      if (currentUtt === u) { currentUtt = null; setSpeaking(null); }
+      if (item.u !== u) return;
       const err = e && e.error;
       if (err && err !== 'interrupted' && err !== 'canceled') {
         toast(err === 'not-allowed' ? 'A böngésző letiltotta a hangot. Koppints újra!' : 'Felolvasási hiba: ' + err, true, 5000);
       }
+      finish(item);
     };
-    const busy = synth.speaking || synth.pending;
-    synth.cancel();
     if (synth.paused) synth.resume();
-    currentUtt = u;
-    setSpeaking(key);
-    const go = () => {
-      if (currentUtt !== u) return;
-      synth.speak(u);
-      // Android Chrome néha „elfelejti” a TTS-t: ha nem indul el, egyszer újrapróbáljuk.
-      setTimeout(() => {
-        if (started || currentUtt !== u) return;
-        synth.cancel(); synth.resume(); synth.speak(u);
-        setTimeout(() => {
-          if (started || currentUtt !== u) return;
-          if (synth.speaking) return; // egyes böngészők nem küldenek onstartot
-          currentUtt = null; setSpeaking(null);
-          toast('A hang nem indult el. Nézd meg a hangerőt és a magyar hangot (Beállítások → Teszt).', true, 6000);
-        }, 1500);
-      }, 1200);
-    };
-    // Közvetlenül a cancel() utáni speak() Androidon néha elnyelődik, ezért egy rövid szünet.
-    if (busy) setTimeout(go, 40); else go();
+    synth.speak(u);
+  }
+  function playNext() {
+    if (playing || !queue.length || !synth) return;
+    const item = queue.shift();
+    item.started = false; item.timers = [];
+    playing = item;
+    startUtt(item);
+    updateQueueUI();
+    // Android Chrome néha „elfelejti” a TTS-t: ha nem indul el, egyszer újrapróbáljuk, aztán továbblépünk.
+    item.timers.push(setTimeout(() => {
+      if (playing !== item || item.started || synth.speaking) return;
+      item.u = null; synth.cancel();
+      setTimeout(() => { if (playing === item) startUtt(item); }, 40);
+      item.timers.push(setTimeout(() => {
+        if (playing !== item || item.started || synth.speaking) return;
+        toast('A hang nem indult el. Nézd meg a hangerőt és a magyar hangot (Beállítások → Teszt).', true, 6000);
+        item.u = null; synth.cancel();
+        finish(item);
+      }, 1500));
+    }, 1200));
+    // Ha az onend elmarad (ismert Chrome-hiba), a motor állapotából vesszük észre a végét.
+    let idle = 0;
+    item.poll = setInterval(() => {
+      if (playing !== item) return;
+      if (item.started && !synth.speaking && !synth.pending) { if (++idle >= 3) finish(item); }
+      else idle = 0;
+    }, 300);
+    // Végső biztosíték: túl hosszú „szólás” után továbblépünk.
+    const maxMs = 6000 + item.text.length * 180 / (+settings.rate || 1);
+    item.timers.push(setTimeout(() => { if (playing === item) { item.u = null; synth.cancel(); finish(item); } }, maxMs));
   }
   function stopSpeech() {
-    currentUtt = null;
+    queue.length = 0;
+    if (playing) { playing.timers.forEach(clearTimeout); clearInterval(playing.poll); playing = null; }
     if (synth) { synth.cancel(); if (synth.paused) synth.resume(); }
-    setSpeaking(null);
+    updateQueueUI();
+  }
+  // Teszt- és próbagombok: a sort kiürítik, és csak a saját szövegüket játsszák.
+  function speakNow(texts) {
+    stopSpeech();
+    texts.filter(Boolean).forEach((t, i) => enqueue(t, 'test' + i));
   }
   function warmUp() {
-    if (!synth || synth.speaking || synth.pending) return;
+    if (!synth || synth.speaking || synth.pending || isBusy()) return;
     try {
       const u = makeUtt(' ');
       u.volume = 0;
@@ -186,12 +232,18 @@
       synth.speak(u);
     } catch (e) { /* nem baj */ }
   }
-  function nameText(c) {
-    const tpl = settings.nameTemplate || DEFAULT_SETTINGS.nameTemplate;
-    const n = c.ttsName || c.name;
-    if (c.age === null || c.age === undefined || c.age === '') return n; // kor nélkül csak a név
-    return tpl.replace(/\{name\}/g, n).replace(/\{age\}/g, String(c.age));
+  function nameText(c) { return c.ttsName || c.name; }
+  // A kor lehet szám („6” → „6 éves”) vagy szöveg (szó szerint: „másfél éves”, „ovis”)
+  function hasAge(c) { return c.age !== null && c.age !== undefined && c.age !== ''; }
+  function ageText(c) {
+    if (!hasAge(c)) return '';
+    if (typeof c.age === 'number') {
+      const tpl = settings.ageTemplate || DEFAULT_SETTINGS.ageTemplate;
+      return tpl.includes('{age}') ? tpl.replace(/\{age\}/g, String(c.age)) : `${c.age} ${tpl}`;
+    }
+    return String(c.age);
   }
+  function ageLabel(c) { return typeof c.age === 'number' ? `${c.age} év` : String(c.age); }
 
   // ---------- Képernyő ébren tartása ----------
   let wakeLock = null;
@@ -243,7 +295,10 @@
       (!q || fold(c.name).includes(q) || fold(c.ttsName).includes(q)));
   }
   function rowHtml(c) {
-    const kN = 'n:' + c.id, kF = 'f:' + c.id;
+    const kN = 'n:' + c.id, kA = 'a:' + c.id, kF = 'f:' + c.id;
+    const cls = (k, played) => (played ? ' played' : '') + (playing && playing.key === k ? ' speaking' : '');
+    const pos = k => { const i = queue.findIndex(q => q.key === k); return i < 0 ? '' : ` data-pos="${i + 1}"`; };
+    const qcls = k => queue.some(q => q.key === k) ? ' queued' : '';
     const fact = c.funFact
       ? `<div class="fact${ui.expanded.has(c.id) ? ' open' : ''}" data-act="expand">${esc(c.funFact)}</div>`
       : `<div class="fact none">(nincs érdekesség)</div>`;
@@ -259,13 +314,14 @@
       <div class="row-top">
         <button class="check" data-act="toggle" aria-pressed="${c.called}" aria-label="Kihívva">✓</button>
         <div class="info">
-          <div class="name">${esc(c.name)}${c.age !== null ? `<span class="age">${esc(c.age)} év</span>` : ''}</div>
+          <div class="name">${esc(c.name)}${hasAge(c) ? `<span class="age">${esc(ageLabel(c))}</span>` : ''}</div>
           ${fact}
         </div>
       </div>
       <div class="row-btns">
-        <button class="speak speak-name${c.namePlayed ? ' played' : ''}${speakingKey === kN ? ' speaking' : ''}" data-act="sayName" data-key="${esc(kN)}">🔊 ${c.age !== null ? 'Név, kor' : 'Név'}</button>
-        <button class="speak speak-fact${c.factPlayed ? ' played' : ''}${speakingKey === kF ? ' speaking' : ''}" data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Érdekesség</button>
+        <button class="speak speak-name${cls(kN, c.namePlayed)}${qcls(kN)}"${pos(kN)} data-act="sayName" data-key="${esc(kN)}">🔊 Név</button>
+        <button class="speak speak-age${cls(kA, c.agePlayed)}${qcls(kA)}"${pos(kA)} data-act="sayAge" data-key="${esc(kA)}"${hasAge(c) ? '' : ' disabled'}>🔊 Kor</button>
+        <button class="speak speak-fact${cls(kF, c.factPlayed)}${qcls(kF)}"${pos(kF)} data-act="sayFact" data-key="${esc(kF)}"${c.funFact ? '' : ' disabled'}>🔊 Infó</button>
       </div>${edit}
     </li>`;
   }
@@ -289,6 +345,7 @@
     li.classList.toggle('called', faded(c));
     li.querySelector('.check').setAttribute('aria-pressed', String(c.called));
     li.querySelector('.speak-name').classList.toggle('played', c.namePlayed);
+    li.querySelector('.speak-age').classList.toggle('played', c.agePlayed);
     li.querySelector('.speak-fact').classList.toggle('played', c.factPlayed);
   }
   function setCurrent(c) {
@@ -300,7 +357,7 @@
   function setCalled(c, val) {
     c.called = val;
     // Pipa kivételekor minden újra aktív lesz.
-    if (!val) { c.namePlayed = false; c.factPlayed = false; }
+    if (!val) { c.namePlayed = false; c.agePlayed = false; c.factPlayed = false; }
     saveChildren();
     // Szándékosan nem rajzoljuk újra: „Még nincs” szűrőnél se tűnjön el a sor,
     // amíg az érdekességet is be nem játszották. Szűrőváltáskor frissül.
@@ -330,7 +387,13 @@
   function sortBy(kind) {
     const arr = sorted();
     if (kind === 'name') arr.sort((a, b) => collator.compare(a.name, b.name));
-    else if (kind === 'age') arr.sort((a, b) => (a.age === null) - (b.age === null) || (a.age || 0) - (b.age || 0) || collator.compare(a.name, b.name));
+    else if (kind === 'age') {
+      // számok növekvőben, utánuk a szöveges korok, a végén akiknek nincs
+      const rank = c => typeof c.age === 'number' ? 0 : hasAge(c) ? 1 : 2;
+      arr.sort((a, b) => rank(a) - rank(b) ||
+        (rank(a) === 0 ? a.age - b.age : rank(a) === 1 ? collator.compare(String(a.age), String(b.age)) : 0) ||
+        collator.compare(a.name, b.name));
+    }
     else if (kind === 'called') arr.sort((a, b) => (a.called - b.called) || (a.order - b.order));
     arr.forEach((c, i) => { c.order = i; });
     saveChildren();
@@ -408,17 +471,24 @@
       const c = li && byId(li.dataset.id);
       if (!c) return;
       const act = el.dataset.act;
-      if (act === 'sayName' || act === 'sayFact') {
+      if (act === 'sayName' || act === 'sayAge' || act === 'sayFact') {
         if (longFired) { longFired = false; return; }
         if (!guardDouble(act + c.id)) return;
         if (act === 'sayName') {
-          speak(nameText(c), 'n:' + c.id);
+          enqueue(nameText(c), 'n:' + c.id);
           c.namePlayed = true;
-          c.factPlayed = false; // név újrajátszásakor az érdekesség gomb is újra aktív
+          // név újrajátszásakor a kor és az infó gomb is újra aktív
+          c.agePlayed = false;
+          c.factPlayed = false;
           setCurrent(c);
           setCalled(c, true);
+        } else if (act === 'sayAge') {
+          enqueue(ageText(c), 'a:' + c.id);
+          c.agePlayed = true;
+          saveChildren();
+          updateRow(c);
         } else {
-          speak(c.funFact, 'f:' + c.id);
+          enqueue(c.funFact, 'f:' + c.id);
           c.factPlayed = true;
           saveChildren();
           updateRow(c);
@@ -485,9 +555,8 @@
     const f = $('#formEdit');
     const name = f.name.value.trim();
     const ageRaw = f.age.value.trim();
-    const age = ageRaw === '' ? null : parseAge(ageRaw);
+    const age = parseAge(ageRaw);
     if (!name) return { err: 'Add meg a nevet.' };
-    if (ageRaw !== '' && age === null) return { err: 'A kor legyen szám (0–99), vagy hagyd üresen.' };
     return { name, age, funFact: f.funFact.value.trim(), ttsName: f.ttsName.value.trim() };
   }
   function bindEdit() {
@@ -510,7 +579,7 @@
     $('#editTest').addEventListener('click', () => {
       const v = readEditForm();
       if (v.err) { $('#editErr').textContent = v.err; return; }
-      speak(nameText(v), 'test');
+      speakNow([nameText(v), ageText(v)]);
     });
     d.addEventListener('close', () => { editing = null; });
   }
@@ -523,10 +592,13 @@
   }
 
   // ---------- CSV ----------
+  // Kor: „6”, „6 éves” → 6 (szám); bármi más szöveg marad szövegnek; üres → null
   function parseAge(v) {
-    const s = String(v == null ? '' : v).trim();
-    const m = s.match(/^(\d{1,2})(?:[.,]0+)?\s*(?:éves|év|eves|ev)?\.?$/i);
-    return m ? parseInt(m[1], 10) : null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!s) return null;
+    const m = s.match(/^(\d{1,3})(?:[.,]0+)?\s*(?:éves|év|eves|ev)?\.?$/i);
+    return m ? parseInt(m[1], 10) : s;
   }
   function parseBool(v) {
     return /^(1|true|igen|i|x|yes|y|✓|✔|kihívva|kihivva)$/i.test(String(v || '').trim());
@@ -617,9 +689,8 @@
         else if (key === 'called') o.called = parseBool(v);
         else if (!o[key]) o[key] = v.replace(/\s*\r?\n\s*/g, ' ');
       });
-      o.age = o.ageRaw === '' ? null : parseAge(o.ageRaw);
+      o.age = parseAge(o.ageRaw);
       if (!o.name) o.errors.push('Hiányzó név');
-      if (o.ageRaw !== '' && o.age === null) o.errors.push('A kor nem szám');
       return o;
     });
     return { items, headerFound };
@@ -837,7 +908,7 @@
 
   function exportCsv() {
     const lines = ['name;age;funfact;ttsname;called'];
-    sorted().forEach(c => lines.push([c.name, c.age === null ? '' : c.age, c.funFact, c.ttsName, c.called ? 1 : 0].map(csvField).join(';')));
+    sorted().forEach(c => lines.push([c.name, hasAge(c) ? c.age : '', c.funFact, c.ttsName, c.called ? 1 : 0].map(csvField).join(';')));
     download(`mikulas-lista-${today()}.csv`, '﻿' + lines.join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
   }
   function backupJson() {
@@ -871,7 +942,7 @@
     if (!n) { toast('Nincs pipa, amit törölni kellene.'); return; }
     const ok = await confirmBox({ title: 'Pipák törlése', message: `Biztosan törlöd mind a ${n} pipát?`, ok: 'Igen, törlöm', danger: true });
     if (!ok) return;
-    children.forEach(c => { c.called = false; c.namePlayed = false; c.factPlayed = false; });
+    children.forEach(c => { c.called = false; c.namePlayed = false; c.agePlayed = false; c.factPlayed = false; });
     setCurrent(null);
     saveChildren(); render();
     toast('Minden gyerek visszaállítva');
@@ -916,7 +987,7 @@
     $('#setRate').value = settings.rate; $('#outRate').textContent = (+settings.rate).toFixed(2);
     $('#setPitch').value = settings.pitch; $('#outPitch').textContent = (+settings.pitch).toFixed(2);
     $('#setVolume').value = settings.volume; $('#outVolume').textContent = Math.round(settings.volume * 100) + '%';
-    $('#setTemplate').value = settings.nameTemplate;
+    $('#setTemplate').value = settings.ageTemplate;
     $('#setWake').checked = !!settings.keepScreenOn;
     $('#wakeInfo').textContent = !('wakeLock' in navigator)
       ? 'Ez a böngésző nem tudja ébren tartani a képernyőt. Állítsd hosszabbra a képernyőzárat.'
@@ -932,13 +1003,13 @@
     num('#setVolume', 'volume', '#outVolume', v => Math.round(v * 100) + '%');
     $('#setVoice').addEventListener('change', (e) => { settings.voiceURI = e.target.value; saveSettings(); updateVoiceUI(); updateBanners(); });
     $('#setTemplate').addEventListener('input', (e) => {
-      settings.nameTemplate = e.target.value || DEFAULT_SETTINGS.nameTemplate; saveSettings();
+      settings.ageTemplate = e.target.value || DEFAULT_SETTINGS.ageTemplate; saveSettings();
     });
     $('#setWake').addEventListener('change', async (e) => {
       settings.keepScreenOn = e.target.checked; saveSettings(); await applyWakeLock(); fillSettings();
     });
-    $('#btnTest').addEventListener('click', () => speak('Szia! Én vagyok a Mikulás. Hó-hó-hó! Jól hallasz engem?', 'test'));
-    $('#btnTestName').addEventListener('click', () => speak(nameText({ name: 'Árvíztűrő Zsófi', ttsName: '', age: 6 }), 'test'));
+    $('#btnTest').addEventListener('click', () => speakNow(['Szia! Én vagyok a Mikulás. Hó-hó-hó! Jól hallasz engem?']));
+    $('#btnTestName').addEventListener('click', () => { const c = { name: 'Árvíztűrő Zsófi', ttsName: '', age: 6 }; speakNow([nameText(c), ageText(c)]); });
   }
 
   // ---------- Megosztás (share_target) ----------
@@ -1041,6 +1112,6 @@
     checkShared();
   }
   // Tesztekhez
-  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes, fixMojibake };
+  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes, fixMojibake, ageText };
   init();
 })();
