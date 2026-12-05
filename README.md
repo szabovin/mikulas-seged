@@ -23,6 +23,7 @@ Telefonos web-app (PWA) céges Mikulás-rendezvényre. A segítő a telefonon ny
 - A lejátszott gombok elhalványulnak (de nyomhatók maradnak). A kipipált gyerek sora csak akkor halványul el, ha már a következő gyerek nevét játszottad be.
 - „Még nincs” szűrő: csak a még ki nem hívott gyerekek. A most kipipált gyerek sora nem tűnik el azonnal (hogy az érdekességet is be lehessen játszani), csak a következő szűrésnél/keresésnél.
 - ✏️ **Szerkesztő mód**: hozzáadás, szerkesztés, törlés, áthúzás (☰ fogantyú), ▲▼ nyilak, rendezés névre / korra / kihívásra. Rendezvény közben kapcsold ki, így semmit nem lehet véletlenül törölni vagy elhúzni.
+- 👨‍👩‍👧‍👦 **Testvérek összevonása** (szerkesztő módban): listázza az azonos szóval (vezetéknévvel) kezdődő neveket. Jelöld be a testvéreket, majd **Összevonás** → előnézet → megerősítés. Családonként egy sor lesz belőlük: „Löschnig Dénes, Donát és Dalma”, kor: „12, 10 és 7 éves” (idősebbek elöl), az infók névvel egymás után („Dénes: … Dalma: …”). A külön sorok törlődnek, **nem vonható vissza** (előtte érdemes JSON-mentést csinálni).
 - ☰ **Menü**: CSV import, export **.xlsx**-be (Excel és Google Táblázatok is helyesen nyitja, ékezetekkel) és CSV-be (Excelhez), JSON biztonsági mentés és visszatöltés, minta CSV, beállítások, „Mind visszaállítása” (pipák törlése), „Összes adat törlése” (kétlépcsős megerősítéssel, a rendezvény utáni adattisztításhoz).
 
 ## CSV formátum

@@ -587,6 +587,105 @@
     });
     d.addEventListener('close', () => { editing = null; });
   }
+  // ---------- Testvérek összevonása (nem visszavonható) ----------
+  function splitName(n) {
+    const parts = String(n || '').trim().split(/\s+/);
+    return { sur: parts[0] || '', given: parts.slice(1).join(' ') };
+  }
+  function joinHu(arr) {
+    return arr.length <= 1 ? arr.join('') : arr.slice(0, -1).join(', ') + ' és ' + arr[arr.length - 1];
+  }
+  function familyGroups() {
+    const map = new Map();
+    sorted().forEach(c => {
+      const k = fold(splitName(c.name).sur);
+      if (!k) return;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(c);
+    });
+    return [...map.values()].filter(g => g.length >= 2);
+  }
+  // Az összevont sor: idősebbek elöl (számmal megadott kor szerint), a többiek listasorrendben.
+  function mergedOf(members) {
+    const ordered = [...members].sort((a, b) => {
+      const na = typeof a.age === 'number', nb = typeof b.age === 'number';
+      if (na && nb) return b.age - a.age || a.order - b.order;
+      if (na !== nb) return na ? -1 : 1;
+      return a.order - b.order;
+    });
+    const given = c => splitName(c.name).given || c.name;
+    const name = splitName(ordered[0].name).sur + ' ' + joinHu(ordered.map(given));
+    const withAge = ordered.filter(hasAge);
+    let age = null;
+    if (withAge.length === 1) age = withAge[0].age;
+    else if (withAge.length > 1) {
+      if (withAge.every(c => typeof c.age === 'number')) {
+        const tpl = settings.ageTemplate || DEFAULT_SETTINGS.ageTemplate;
+        const nums = joinHu(withAge.map(c => String(c.age)));
+        age = tpl.includes('{age}') ? tpl.replace(/\{age\}/g, nums) : `${nums} ${tpl}`;
+      } else age = joinHu(withAge.map(ageText));
+    }
+    const facts = ordered.filter(c => c.funFact).map(c => {
+      const f = c.funFact.trim();
+      return `${given(c)}: ${/[.!?…]$/.test(f) ? f : f + '.'}`;
+    });
+    let ttsName = '';
+    if (ordered.some(c => c.ttsName)) {
+      const t = ordered.map(c => splitName(c.ttsName || c.name));
+      ttsName = t[0].sur + ' ' + joinHu(t.map(x => x.given || x.sur));
+    }
+    return {
+      id: uuid(), name, age, funFact: facts.join(' '), ttsName,
+      called: ordered.every(c => c.called),
+      namePlayed: false, agePlayed: false, factPlayed: false,
+      order: Math.min(...ordered.map(c => c.order)),
+      members: ordered,
+    };
+  }
+  function openMerge() {
+    const groups = familyGroups();
+    $('#mergeGroups').innerHTML = groups.length ? groups.map(g => `
+      <fieldset class="mgroup">
+        <legend>${esc(splitName(g[0].name).sur)}</legend>
+        ${g.map(c => `<label class="mrow"><input type="checkbox" data-id="${esc(c.id)}">
+          <span class="mname">${esc(c.name)}</span>${hasAge(c) ? `<small>${esc(ageLabel(c))}</small>` : ''}</label>`).join('')}
+      </fieldset>`).join('')
+      : '<p class="empty">Nincs két azonos szóval kezdődő név a listán.</p>';
+    updateMergeBtn();
+    $('#dlgMerge').showModal();
+  }
+  function mergePlans() {
+    const checked = new Set([...document.querySelectorAll('#mergeGroups input:checked')].map(i => i.dataset.id));
+    return familyGroups().map(g => g.filter(c => checked.has(c.id))).filter(m => m.length >= 2).map(mergedOf);
+  }
+  function updateMergeBtn() {
+    const plans = mergePlans();
+    const n = plans.reduce((k, p) => k + p.members.length, 0);
+    const b = $('#btnDoMerge');
+    b.disabled = !plans.length;
+    b.textContent = plans.length ? `Összevonás (${n} → ${plans.length})` : 'Összevonás';
+  }
+  async function doMerge() {
+    const plans = mergePlans();
+    if (!plans.length) return;
+    const removed = plans.reduce((k, p) => k + p.members.length, 0);
+    const preview = plans.map(p => '• ' + p.name + (hasAge(p) ? ' · ' + ageLabel(p) : '') +
+      (p.funFact ? '\n   ' + p.funFact : '')).join('\n');
+    const ok = await confirmBox({
+      title: 'Biztosan összevonod?',
+      message: `Ez lesz belőle:\n${preview}\n\nA(z) ${removed} külön sor törlődik. Ez nem vonható vissza.`,
+      ok: 'Összevonás', danger: true,
+    });
+    if (!ok) return;
+    const gone = new Set(plans.flatMap(p => p.members.map(c => c.id)));
+    children = children.filter(c => !gone.has(c.id));
+    plans.forEach(p => { const { members, ...rest } = p; children.push(sanitizeChild(rest, rest.order)); });
+    if (currentId && gone.has(currentId)) setCurrent(null);
+    normalizeOrder(); saveChildren();
+    $('#dlgMerge').close(); render();
+    toast(plans.length === 1 ? 'Összevonva: ' + plans[0].name : `${plans.length} család összevonva`);
+  }
+
   async function deleteChild(c) {
     const ok = await confirmBox({ title: 'Törlés', message: `Biztosan törlöd: ${c.name}?`, ok: 'Törlés', danger: true });
     if (!ok) return;
@@ -1075,6 +1174,9 @@
       render();
     }));
     document.querySelectorAll('#editBar [data-sort]').forEach(b => b.addEventListener('click', () => sortBy(b.dataset.sort)));
+    $('#btnMerge').addEventListener('click', openMerge);
+    $('#mergeGroups').addEventListener('change', updateMergeBtn);
+    $('#btnDoMerge').addEventListener('click', doMerge);
     $('#btnMenu').addEventListener('click', () => { $('#dlgMenu').returnValue = ''; showVersion(); $('#dlgMenu').showModal(); });
     $('#dlgMenu').addEventListener('close', () => {
       const v = $('#dlgMenu').returnValue;
@@ -1136,6 +1238,6 @@
     checkShared();
   }
   // Tesztekhez
-  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes, fixMojibake, ageText };
+  window.__mikulas = { parseCSV, interpretRows, parseAge, decodeBytes, fixMojibake, ageText, mergedOf };
   init();
 })();

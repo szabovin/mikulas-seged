@@ -39,6 +39,7 @@
         <button data-sort="age">Kor</button>
         <button data-sort="called">Kihívás</button>
       </span>
+      <button id="btnMerge" class="merge-open" title="Testvérek összevonása">👨‍👩‍👧‍👦 Testvérek</button>
     </div>
     <div id="banners"></div>
   </header>
@@ -78,6 +79,19 @@
       <div class="actions">
         <button value="cancel" formnovalidate class="btn">Mégse</button>
         <button value="ok" id="editSave" class="btn primary">Mentés</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Testvérek összevonása -->
+  <dialog id="dlgMerge" class="wide">
+    <form method="dialog">
+      <h2>👨‍👩‍👧‍👦 Testvérek összevonása</h2>
+      <p class="hint">Azonos szóval (vezetéknévvel) kezdődő nevek. Jelöld be a testvéreket: családonként egy közös sor lesz belőlük, pl. „Löschnig Dénes, Donát és Dalma · 12, 10 és 7 éves”. <strong>Nem vonható vissza.</strong></p>
+      <div id="mergeGroups"></div>
+      <div class="merge-bar">
+        <button value="close" class="btn">Bezárás</button>
+        <button type="button" id="btnDoMerge" class="btn primary" disabled>Összevonás</button>
       </div>
     </form>
   </dialog>
